@@ -87,6 +87,15 @@ P.S. You can delete this when you're done too. It's your config now! :)
 -- Set <space> as the leader key
 -- See `:help mapleader`
 --  NOTE: Must happen before plugins are loaded (otherwise wrong leader will be used)
+-- TODO: remove once vellum.nvim detects herdr (or offers a force-support option);
+-- see lua/vellum/image.lua detect() in blackhat-7/vellum.nvim.
+-- WARNING: this spoofs kitty detection so vellum.nvim renders images in herdr.
+-- It's a hack: it must run before vellum loads, and any other plugin or tool that
+-- checks KITTY_WINDOW_ID in nvim will also believe it's in kitty.
+if vim.env.TERM_PROGRAM == 'herdr' and not vim.env.KITTY_WINDOW_ID then
+  vim.env.KITTY_WINDOW_ID = '1'
+end
+
 vim.g.mapleader = ' '
 vim.g.maplocalleader = ','
 
@@ -99,6 +108,8 @@ vim.g.have_nerd_font = true
 --  For more options, you can see `:help option-list`
 
 -- Make line numbers default
+vim.o.exrc = true
+
 vim.opt.number = true
 -- You can also add relative line numbers, to help with jumping.
 --  Experiment for yourself to see if you like it!
@@ -106,6 +117,8 @@ vim.opt.relativenumber = false
 
 -- Enable mouse mode, can be useful for resizing splits for example!
 vim.opt.mouse = 'a'
+-- Lines per wheel tick (default ver:3,hor:6); herdr was scrolling too fast
+vim.opt.mousescroll = 'ver:1,hor:2'
 
 -- Don't show the mode, since it's already in the status line
 vim.opt.showmode = false
@@ -119,7 +132,7 @@ vim.opt.colorcolumn = '80'
 vim.opt.wrap = false
 
 vim.api.nvim_create_autocmd('FileType', {
-  pattern = 'tex',
+  pattern = { 'tex', 'markdown' },
   callback = function()
     vim.opt_local.spell = true
     vim.opt_local.spelllang = 'id,en_us'
@@ -218,6 +231,11 @@ vim.keymap.set('n', '<C-l>', '<C-w><C-l>', { desc = 'Move focus to the right win
 vim.keymap.set('n', '<C-j>', '<C-w><C-j>', { desc = 'Move focus to the lower window' })
 vim.keymap.set('n', '<C-k>', '<C-w><C-k>', { desc = 'Move focus to the upper window' })
 
+vim.keymap.set('n', '<C-w>+', '<cmd>resize +10<CR>', { desc = 'Increase window height' })
+vim.keymap.set('n', '<C-w>-', '<cmd>resize -10<CR>', { desc = 'Decrease window height' })
+vim.keymap.set('n', '<C-w>.', '<cmd>vertical resize +10<CR>', { desc = 'Increase window width' })
+vim.keymap.set('n', '<C-w>,', '<cmd>vertical resize -10<CR>', { desc = 'Decrease window width' })
+
 --vim.keymap.set('n', '<Tab>', '<cmd>w<CR><cmd>bnext<CR>', { desc = 'Move to next buffer' })
 --vim.keymap.set('n', '<S-Tab>', '<cmd>w<CR><cmd>bprev<CR>', { desc = 'Move to previous buffer' })
 vim.keymap.set('n', '<Tab>', '<cmd>w<CR><Cmd>BufferPrevious<CR>', { desc = 'Move to next buffer' })
@@ -225,6 +243,8 @@ vim.keymap.set('n', '<S-Tab>', '<cmd>w<CR><Cmd>BufferNext<CR>', { desc = 'Move t
 vim.keymap.set('n', '<C-s>', '<cmd>w<CR>', { desc = '[S]ave file' })
 
 vim.keymap.set('i', '<M-BS>', '<C-w>', { silent = true })
+vim.keymap.set('n', '<C-/>', ':call nerdcommenter#Comment(0, "toggle")<CR>', { noremap = true, silent = true })
+vim.keymap.set('v', '<C-/>', ':call nerdcommenter#Comment(0, "toggle")<CR>', { noremap = true, silent = true })
 vim.keymap.set('n', '<C-_>', ':call nerdcommenter#Comment(0, "toggle")<CR>', { noremap = true, silent = true })
 vim.keymap.set('v', '<C-_>', ':call nerdcommenter#Comment(0, "toggle")<CR>', { noremap = true, silent = true })
 
@@ -359,6 +379,7 @@ require('lazy').setup({
         { '<leader>c', group = '[C]ode', mode = { 'n', 'x' } },
         { '<leader>d', group = '[D]ocument' },
         { '<leader>r', group = '[R]ename' },
+        { '<leader>rm', group = '[R]ender [M]arkdown' },
         { '<leader>b', group = '[B]uffer' },
         { '<leader>s', group = '[S]earch' },
         { '<leader>p', group = '[P]roject' },
@@ -1211,6 +1232,45 @@ require('lazy').setup({
       vim.fn['mkdp#util#install']()
     end,
   },
+  {
+    'MeanderingProgrammer/render-markdown.nvim',
+    dependencies = { 'nvim-treesitter/nvim-treesitter', 'nvim-mini/mini.nvim' }, -- if you use the mini.nvim suite
+    -- dependencies = { 'nvim-treesitter/nvim-treesitter', 'nvim-mini/mini.icons' },        -- if you use standalone mini plugins
+    -- dependencies = { 'nvim-treesitter/nvim-treesitter', 'nvim-tree/nvim-web-devicons' }, -- if you prefer nvim-web-devicons
+    ---@module 'render-markdown'
+    ---@type render.md.UserConfig
+    opts = {},
+    config = function(_, opts)
+      require('render-markdown').setup(opts)
+      vim.keymap.set('n', '<leader>rmp', '<cmd>RenderMarkdown preview<cr>', { desc = '[R]ender [M]arkdown [P]review' })
+    end,
+  },
+  {
+    'blackhat-7/vellum.nvim',
+    ft = 'markdown',
+    keys = { { '<leader>mp', '<cmd>Vellum<cr>', desc = 'Markdown preview' } },
+    opts = {},
+  },
+  {
+    'nvim-mini/mini.animate',
+    version = '*',
+    event = 'VeryLazy',
+    config = function()
+      local animate = require 'mini.animate'
+      animate.setup {
+        -- Only smooth scrolling; the rest is noise
+        cursor = { enable = false },
+        resize = { enable = false },
+        open = { enable = false },
+        close = { enable = false },
+        scroll = {
+          enable = true,
+          timing = animate.gen_timing.linear { duration = 120, unit = 'total' },
+        },
+      }
+    end,
+  },
+
   --{
   --'nvim-lualine/lualine.nvim',
   --dependencies = { 'nvim-tree/nvim-web-devicons' },
